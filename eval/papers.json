@@ -1,0 +1,14 @@
+{
+  "1908.10084v1.pdf": "Sentence-BERT (SBERT)",
+  "2004.04906v3.pdf": "Dense Passage Retrieval (DPR)",
+  "2005.11401v4.pdf": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks (RAG)",
+  "2104.08663v4.pdf": "BEIR: A Heterogeneous Benchmark for Information Retrieval",
+  "2212.10496v1.pdf": "HyDE: Precise Zero-Shot Dense Retrieval without Relevance Labels",
+  "2307.03172v3.pdf": "Lost in the Middle: How Language Models Use Long Contexts",
+  "2309.15217v1.pdf": "RAGAS: Automated Evaluation of Retrieval Augmented Generation",
+  "2310.11511v1.pdf": "Self-RAG: Learning to Retrieve, Generate and Critique",
+  "2312.10997v5.pdf": "Retrieval-Augmented Generation for Large Language Models: A Survey",
+  "2401.15884v2.pdf": "Corrective Retrieval Augmented Generation (CRAG)",
+  "2401.18059v1.pdf": "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval",
+  "2404.16130v1.pdf": "Graph RAG: From Local to Global Query-Focused Summarization"
+}

@@ -1,0 +1,36 @@
+[project]
+name = "paper-rag"
+version = "0.1.0"
+description = "Ask questions about your documents and get answers cited to the exact page and sentence."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.25,<3",
+    "fastapi>=0.168,<1",
+    "httpx2>=2",
+    "numpy>=2.2",
+    "onnxruntime>=1.32,<2",
+    "pypdfium2>=5",
+    "python-multipart>=0.0.37",
+    "tokenizers>=1.0,<2",
+    "uvicorn>=0.58,<1",
+]
+
+[project.scripts]
+paper-rag = "paper_rag.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.17"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

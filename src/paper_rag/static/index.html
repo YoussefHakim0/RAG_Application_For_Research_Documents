@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>paper-rag</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f6f7f5, #14171a);
+    --panel: light-dark(#ffffff, #1c2024);
+    --ink: light-dark(#1b2126, #e6e9eb);
+    --muted: light-dark(#5b666e, #9aa5ad);
+    --line: light-dark(#d9dedb, #30373d);
+    --accent: light-dark(#0b6b57, #5cc8ad);
+    --on-accent: light-dark(#ffffff, #0d1f1a);
+    --mark: light-dark(#fdeeb0, #57480f);
+    --bad: light-dark(#a32a1c, #ff9d8f);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+  .app { display: grid; grid-template-columns: 290px minmax(0, 1fr); min-height: 100vh; }
+  aside { border-right: 1px solid var(--line); padding: 24px 20px; }
+  main { padding: 24px 32px 64px; max-width: 860px; width: 100%; }
+  h1 { font-size: 1.15rem; margin: 0 0 20px; }
+  h2 { font-size: .95rem; margin: 28px 0 10px; }
+  ul, ol { list-style: none; margin: 0; padding: 0; }
+  #documents li { display: flex; gap: 8px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .875rem; line-height: 1.4; }
+  #documents span { flex: 1; overflow-wrap: anywhere; }
+  #documents small { display: block; color: var(--muted); }
+  button, input, select, .upload { font: inherit; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+  button, select, .upload { cursor: pointer; }
+  :focus-visible, .upload:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .remove { border: 0; background: none; color: var(--muted); padding: 0 6px; }
+  .remove:hover { color: var(--bad); }
+  .upload { display: block; text-align: center; padding: 9px; margin: 14px 0 6px; }
+  .upload input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  form { display: flex; gap: 8px; }
+  form input { flex: 1; min-width: 0; padding: 11px 14px; }
+  form button { padding: 0 20px; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  button:disabled { opacity: .55; cursor: default; }
+  .options { margin-top: 10px; color: var(--muted); font-size: .875rem; }
+  select { padding: 3px 6px; }
+  #examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  #examples button { padding: 7px 12px; font-size: .875rem; text-align: left; }
+  #answer { white-space: pre-wrap; font-size: 1.05rem; }
+  .cite { border: 0; background: none; color: var(--accent); font-size: .75rem; font-weight: 700; padding: 0 2px; vertical-align: super; line-height: 1; }
+  #passages li { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 10px; scroll-margin-top: 16px; }
+  #passages li.active { border-color: var(--accent); }
+  #passages strong { display: block; font-size: .9rem; margin-bottom: 4px; }
+  #passages p { margin: 0; font-size: .9rem; overflow-wrap: anywhere; }
+  mark { background: var(--mark); color: inherit; }
+  .note { color: var(--muted); font-size: .875rem; }
+  .error { color: var(--bad); }
+  @media (max-width: 760px) {
+    .app { grid-template-columns: 1fr; }
+    aside { border-right: 0; border-top: 1px solid var(--line); order: 2; }
+    main { padding: 20px 16px 32px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <h1>paper-rag</h1>
+    <strong>Documents</strong>
+    <label class="upload">Add PDF, Markdown or text
+      <input type="file" id="file" accept=".pdf,.md,.txt" multiple>
+    </label>
+    <div id="upload-status" class="note" role="status"></div>
+    <ul id="documents"></ul>
+  </aside>
+  <main>
+    <form id="form">
+      <input id="question" aria-label="Question" placeholder="Ask about your documents" maxlength="2000" required autofocus>
+      <button id="submit">Ask</button>
+    </form>
+    <div class="options">
+      <label>Search with
+        <select id="mode">
+          <option value="hybrid">hybrid</option>
+          <option value="vector">vectors only</option>
+          <option value="bm25">keywords only (BM25)</option>
+        </select>
+      </label>
+    </div>
+    <div id="examples"></div>
+    <section id="result" hidden>
+      <h2 id="answer-heading">Answer</h2>
+      <div id="answer"></div>
+      <p id="status" class="note" role="status"></p>
+      <h2 id="passages-heading"></h2>
+      <ol id="passages"></ol>
+    </section>
+  </main>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const COLLECTION = new URLSearchParams(location.search).get("collection") || "papers";
+const query = `collection=${encodeURIComponent(COLLECTION)}`;
+const EXAMPLES = [
+  "What is the difference between RAG-Sequence and RAG-Token?",
+  "Where in a long prompt should the important information go?",
+  "What two steps does HyDE break dense retrieval into?",
+];
+let state = { can_answer: false, documents: [] };
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+async function refresh() {
+  state = await (await fetch(`/api/status?${query}`)).json();
+  $("documents").replaceChildren(...state.documents.map((doc) => {
+    const item = element("li");
+    const label = element("span", doc.title);
+    label.append(element("small", `${doc.pages} ${doc.pages === 1 ? "page" : "pages"}, ${doc.chunks} ${doc.chunks === 1 ? "passage" : "passages"}`));
+    const remove = element("button", "×", "remove");
+    remove.setAttribute("aria-label", `Remove ${doc.title}`);
+    remove.onclick = async () => {
+      if (!confirm(`Remove "${doc.title}" from the index?`)) return;
+      await fetch(`/api/documents/${encodeURIComponent(doc.name)}?${query}`, { method: "DELETE" });
+      refresh();
+    };
+    item.append(label, remove);
+    return item;
+  }));
+  const demo = COLLECTION === "papers" && state.documents.some((d) => d.title.includes("HyDE"));
+  $("examples").replaceChildren(...(demo ? EXAMPLES : []).map((text) => {
+    const button = element("button", text);
+    button.onclick = () => { $("question").value = text; $("form").requestSubmit(); };
+    return button;
+  }));
+}
+
+$("file").onchange = async (event) => {
+  const status = $("upload-status");
+  const problems = [];
+  for (const file of [...event.target.files]) {
+    status.className = "note";
+    status.textContent = `Reading ${file.name}…`;
+    const body = new FormData();
+    body.append("file", file);
+    const response = await fetch(`/api/documents?${query}`, { method: "POST", body });
+    if (!response.ok) problems.push((await response.json()).detail);
+  }
+  status.className = problems.length ? "error" : "note";
+  status.textContent = problems.join(" ") || "Added.";
+  event.target.value = "";
+  refresh();
+};
+
+function showPassages(passages) {
+  $("passages-heading").textContent = passages.length ? "Retrieved passages" : "";
+  $("passages").replaceChildren(...passages.map((p, i) => {
+    const item = element("li");
+    item.id = `passage-${i}`;
+    item.append(element("strong", `${i + 1}. ${p.title}, page ${p.page}`), element("p", p.text));
+    return item;
+  }));
+}
+
+function highlight(passage, index, quote) {
+  document.querySelectorAll("#passages li").forEach((li) => li.classList.remove("active"));
+  const item = $(`passage-${index}`);
+  const start = passage.text.indexOf(quote);
+  if (start >= 0) {
+    const mark = element("mark", quote);
+    item.querySelector("p").replaceChildren(
+      passage.text.slice(0, start), mark, passage.text.slice(start + quote.length));
+  }
+  item.classList.add("active");
+  item.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+async function* events(response) {
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    buffer += value;
+    const parts = buffer.split("\n\n");
+    buffer = parts.pop();
+    for (const part of parts) {
+      const [kind, data] = part.split("\n");
+      yield [kind.slice("event: ".length), JSON.parse(data.slice("data: ".length))];
+    }
+  }
+}
+
+$("form").onsubmit = async (event) => {
+  event.preventDefault();
+  $("submit").disabled = true;
+  $("result").hidden = false;
+  $("answer").replaceChildren();
+  $("answer-heading").hidden = !state.can_answer;
+  $("status").className = "note";
+  $("status").textContent = state.can_answer ? "Searching…" : "";
+  showPassages([]);
+  let passages = [];
+  let finished = false;
+  try {
+    const response = await fetch("/api/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: $("question").value, collection: COLLECTION, mode: $("mode").value }),
+    });
+    if (!response.ok) throw new Error(`The server returned ${response.status}.`);
+    for await (const [kind, data] of events(response)) {
+      if (kind === "passages") {
+        passages = data.passages;
+        showPassages(passages);
+        $("status").textContent = state.can_answer
+          ? `Writing with ${state.model}…`
+          : "Showing search results only. Set ANTHROPIC_API_KEY and restart to get written answers.";
+      } else if (kind === "text") {
+        $("answer").append(data.text);
+      } else if (kind === "citation") {
+        const button = element("button", `[${data.passage + 1}]`, "cite");
+        button.title = data.quote;
+        button.setAttribute("aria-label", `Show source ${data.passage + 1}`);
+        button.onclick = () => highlight(passages[data.passage], data.passage, data.quote);
+        $("answer").append(button);
+      } else if (kind === "error") {
+        throw new Error(data.message);
+      } else if (kind === "done") {
+        finished = true;
+        if (state.can_answer) $("status").textContent = "Select a number to see the sentence it cites.";
+      }
+    }
+    if (!finished) throw new Error("The connection closed before the answer was complete.");
+  } catch (error) {
+    $("status").className = "error";
+    $("status").textContent = error.message;
+  } finally {
+    $("submit").disabled = false;
+  }
+};
+
+refresh();
+</script>
+</body>
+</html>
